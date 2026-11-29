@@ -1962,7 +1962,60 @@ function meeldetuleta_(pub, plan, t, props, to) {
   props.setProperty(key, new Date().toISOString());
 }
 
+// Erik 29.11: Swedi grupi postitus on WhatsAppis üks eestikeelne sõnum, mille lõpus on ingliskeelse Google Docsi link
+// (inglise tekst ei täida grupi vestlust). Dokument tehakse ise, igaüks saab lingiga vaadata. Kehtib ka küsimusele.
+var EN_DOKIGA = ['swed'];
+function enDokiga_() { return !!GRUPP_ && EN_DOKIGA.indexOf(String(GRUPP_.nimi).toLowerCase()) >= 0; }
+
+// Ingliskeelne dokument postitusele; sama tekst saab sama dokumendi (nt PROOV ja päris kiri). Viga → null, kiri läheb ilma lingita.
+function enDok_(nimi, en) {
+  try {
+    var props = props_(), h = 0;
+    for (var i = 0; i < en.length; i++) h = (h * 31 + en.charCodeAt(i)) | 0;
+    var key = en.length + ':' + h, mal = {};
+    try { mal = JSON.parse(props.getProperty('EN_DOKID') || '{}') || {}; } catch (err) { mal = {}; }
+    if (mal[key]) {
+      try { if (!DriveApp.getFileById(mal[key]).isTrashed()) return 'https://docs.google.com/document/d/' + mal[key] + '/edit?usp=sharing'; } catch (err) {}
+    }
+    var doc = DocumentApp.create('Kuu harjutus' + silt_() + ' · ' + nimi + ' · ' + Utilities.formatDate(new Date(), TZ, 'd.MM.yyyy') + ' | English');
+    var body = doc.getBody(), read = en.split('\n');
+    body.clear();
+    body.getParagraphs()[0].setText(read[0]);
+    for (var j = 1; j < read.length; j++) body.appendParagraph(read[j]);
+    var id = doc.getId();
+    doc.saveAndClose();
+    var f = DriveApp.getFileById(id);
+    f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    try { var k = enKaust_(); if (k) f.moveTo(k); } catch (err) {}
+    mal[key] = id;
+    var v = Object.keys(mal);                                  // meeles ainult viimased 30
+    while (v.length > 30) delete mal[v.shift()];
+    props.setProperty('EN_DOKID', JSON.stringify(mal));
+    return 'https://docs.google.com/document/d/' + id + '/edit?usp=sharing';
+  } catch (err) { Logger.log('enDok_: ' + (err && err.message ? err.message : err)); return null; }
+}
+
+// Kaust „Kuu harjutus · Swed · English“ ühise tabeliga samas kaustas.
+function enKaust_() {
+  var props = props_(), id = props.getProperty('EN_KAUST');
+  if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (err) {} }
+  var pub = avalik_(), ylem = pub && kaust_(pub) ? DriveApp.getFolderById(kaust_(pub)) : DriveApp.getRootFolder();
+  var nimi = 'Kuu harjutus' + silt_() + ' · English', it = ylem.getFoldersByName(nimi);
+  var k = it.hasNext() ? it.next() : ylem.createFolder(nimi);
+  props.setProperty('EN_KAUST', k.getId());
+  return k;
+}
+
 function saada_(to, nimi, et, en, proov, lisa) {
+  var enUrl = null, lisaUrl = null;
+  if (enDokiga_()) {
+    enUrl = enDok_(nimi, en);
+    if (enUrl) et = et + '\n\nEnglish: ' + enUrl;
+    if (lisa) {
+      lisaUrl = enDok_(nimi + ' · Question', lisa[1]);
+      if (lisaUrl) lisa = [lisa[0] + '\n\nEnglish: ' + lisaUrl, lisa[1]];
+    }
+  }
   var plokk = function (pealkiri, tekst, silt) {
     return '<h3 style="margin:22px 0 8px">' + pealkiri + '</h3>' +
       '<a href="https://wa.me/?text=' + encodeURIComponent(tekst) + '" style="display:inline-block;background:#25D366;color:#fff;' +
@@ -1971,10 +2024,13 @@ function saada_(to, nimi, et, en, proov, lisa) {
   };
   var html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#2B241E;max-width:560px">' +
     '<p>Postitus <b>' + html_(nimi) + '</b> on valmis. Vajuta nupule, vali WhatsAppis grupp ja saada.</p>' +
+    (enUrl ? '<p>Eestikeelse teksti lõpus on ingliskeelse dokumendi link, nii et grupile piisab ühest sõnumist. ' +
+      '<a href="' + enUrl + '">Ava ingliskeelne dokument</a></p>' : '') +
+    (enDokiga_() && !enUrl ? '<p><b>Ingliskeelset dokumenti ei õnnestunud teha.</b> Saada vajadusel ka ingliskeelne tekst allpool.</p>' : '') +
     plokk('Eesti keeles', et, 'Ava WhatsAppis') + plokk('In English', en, 'Open in WhatsApp') +
     (lisa ? '<p style="margin-top:28px">Soovi korral saada pärast tulemusi ka see küsimus:</p>' + plokk('Küsimus', lisa[0], 'Ava WhatsAppis') +
       plokk('Question', lisa[1], 'Open in WhatsApp') : '') + '</div>';
-  var body = 'Postitus "' + nimi + '" on valmis.\n\nEESTI KEELES\n' + et + '\n\nAva WhatsAppis: https://wa.me/?text=' + encodeURIComponent(et) +
+  var body = 'Postitus "' + nimi + '" on valmis.' + (enUrl ? '\nIngliskeelne dokument: ' + enUrl : '') + '\n\nEESTI KEELES\n' + et + '\n\nAva WhatsAppis: https://wa.me/?text=' + encodeURIComponent(et) +
     '\n\n\nIN ENGLISH\n' + en + '\n\nOpen in WhatsApp: https://wa.me/?text=' + encodeURIComponent(en) +
     (lisa ? '\n\n\nKÜSIMUS\n' + lisa[0] + '\n\n' + lisa[1] : '');
   kiri_({ to: to, subject: (proov ? 'PROOV · ' : '') + 'Kuu harjutus: ' + nimi, body: body, htmlBody: html, name: 'Kuu harjutus' });
@@ -4449,7 +4505,7 @@ null
 "DCE1E8": "E6DED3"
 }
 };
-var EHITUS = '655917d17cfc';
+var EHITUS = 'dd790b7c0d3e';
 var KH_XLSX = [
   "UEsDBBQAAAAIADsCe11Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3PTQvCMAwG4L9SdreZih6kDkQ9ip68zy51hbYpbYT67+0EP255ecgboi6JIia2mEXxLuRtMzLHDUDWI/o+y8qhiqHke64x3YGMsRoPpB8eA8OibdeAhTEMOMzit7Dp1C5GZ3XPlkJ3sjpRJsPiWDQ6sScfq9wcChDneiU+ixNLOZcrBf+LU8sVU57mym/8ZAW/B7oXUEsDBBQAAAAIADsCe12ITxz/7gAAACsCAAARAAAAZG9jUHJvcHMvY29yZS54bWzNksFqwzAMhl9l+J4odlkLJvVlY6cNBits7GZktTWLE2NrJH37JVmbMrYH2NHS70+fQDVGjV2i59RFSuwp3wyhabPGuBVH5qgBMh4p2FyOiXZs7rsULI/PdIBo8cMeCFRVrSEQW2fZwgQs4kIUpnaoMZHlLp3xDhd8/EzNDHMI1FCgljPIUoIw08R4GpoaroAJxpRC/i6QW4hz9U/s3AFxTg7ZL6m+78t+NefGHSS8PT2+zOsWvs1sW6TxV/aaT5G24jL5dXV3v3sQRlVqXUhZqM2uqrTc6Fv1Prn+8LsKh875vf/HxhdBU8OvuzBfUEsDBBQAAAAIADsCe12ZXJwjEAYAAJwnAAATAAAAeGwvdGhlbWUvdGhlbWUxLnhtbO1aW3PaOBR+76/QeGf2bQvGNoG2tBNzaXbbtJmE7U4fhRFYjWx5ZJGEf79HNhDLlg3tkk26mzwELOn7zkVH5+g4efPuLmLohoiU8nhg2S/b1ru3L97gVzIkEUEwGaev8MAKpUxetVppAMM4fckTEsPcgosIS3gUy9Zc4FsaLyPW6rTb3VaEaWyhGEdkYH1eLGhA0FRRWm9fILTlHzP4FctUjWWjARNXQSa5iLTy+WzF/NrePmXP6TodMoFuMBtYIH/Ob6fkTlqI4VTCxMBqZz9Wa8fR0kiAgsl9lAW6",
   "Sfaj0xUIMg07Op1YznZ89sTtn4zK2nQ0bRrg4/F4OLbL0otwHATgUbuewp30bL+kQQm0o2nQZNj22q6RpqqNU0/T933f65tonAqNW0/Ta3fd046Jxq3QeA2+8U+Hw66JxqvQdOtpJif9rmuk6RZoQkbj63oSFbXlQNMgAFhwdtbM0gOWXin6dZQa2R273UFc8FjuOYkR/sbFBNZp0hmWNEZynZAFDgA3xNFMUHyvQbaK4MKS0lyQ1s8ptVAaCJrIgfVHgiHF3K/99Ze7yaQzep19Os5rlH9pqwGn7bubz5P8c+jkn6eT101CznC8LAnx+yNbYYcnbjsTcjocZ0J8z/b2kaUlMs/v+QrrTjxnH1aWsF3Pz+SejHIju932WH32T0duI9epwLMi15RGJEWfyC265BE4tUkNMhM/CJ2GmGpQHAKkCTGWoYb4tMasEeATfbe+CMjfjYj3q2+aPVehWEnahPgQRhrinHPmc9Fs+welRtH2Vbzco5dYFQGXGN80qjUsxdZ4lcDxrZw8HRMSzZQLBkGGlyQmEqk5fk1IE/4rpdr+nNNA8JQvJPpKkY9psyOndCbN6DMawUavG3WHaNI8ev4F+Zw1ChyRGx0CZxuzRiGEabvwHq8kjpqtwhErQj5iGTYacrUWgbZxqYRgWhLG0XhO0rQR/FmsNZM+YMjszZF1ztaRDhGSXjdCPmLOi5ARvx6GOEqa7aJxWAT9nl7DScHogstm/bh+htUzbCyO90fUF0rkDyanP+kyNAejmlkJvYRWap+qhzQ+qB4yCgXxuR4+5Xp4CjeWxrxQroJ7Af/R2jfCq/iCwDl/Ln3Ppe+59D2h0rc3I31nwdOLW95GblvE+64x2tc0LihjV3LNyMdUr5Mp2DmfwOz9aD6e8e362SSEr5pZLSMWkEuBs0EkuPyLyvAqxAnoZFslCctU02U3ihKeQhtu6VP1SpXX5a+5KLg8W+Tpr6F0PizP+Txf57TNCzNDt3JL6raU",
