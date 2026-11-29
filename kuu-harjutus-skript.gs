@@ -1701,8 +1701,8 @@ var ERIPAEVAD = {
       'NATO test: Do as many push-ups as you can in 2 minutes. Rules: https://shorturl.at/2ytSl (clickable link at the top left, cell A4)\nWrite your result in the cell. Today any result counts the day as done, even if it is below your daily target.' },
   // Erik 29.11: plangu kuu viimane päev nagu oktoobri NATO test, üks katse pausideta. Plangu 30 s sammu reegel sel päeval ei kehti.
   '2026-11-30': { silt: 'MAX',
-    markus: 'Plangu test: hoia üht planku nii kaua kui jaksad, ilma pausideta. Kirjuta lahtrisse oma aeg sekundites (nt 95) või minutite ja sekunditena (nt 1:35).\nTäna loeb iga tulemus päeva tehtuks, ka siis, kui see jääb alla sinu päeva eesmärgi. Aeg ei pea täna olema 30 sekundi kaupa.\n\n' +
-      'Plank test: hold one plank as long as you can, without breaks. Write your time in the cell in seconds (e.g. 95) or as minutes and seconds (e.g. 1:35).\nToday any result counts the day as done, even if it is below your daily target. Today the time does not have to be in steps of 30.' }
+    markus: 'Täna hoia maksimaalselt kaua planku: hoia üht planku nii kaua kui jaksad, ilma pausideta. Kirjuta lahtrisse oma aeg sekundites (nt 95) või minutite ja sekunditena (nt 1:35).\nTäna loeb iga tulemus päeva tehtuks, ka siis, kui see jääb alla sinu päeva eesmärgi. Aeg ei pea täna olema 30 sekundi kaupa.\n\n' +
+      'Today hold a plank for as long as you can: hold one plank as long as you can, without breaks. Write your time in the cell in seconds (e.g. 95) or as minutes and seconds (e.g. 1:35).\nToday any result counts the day as done, even if it is below your daily target. Today the time does not have to be in steps of 30.' }
 };
 function eripaev_(m, p) {
   if (p > m.days) return null;
@@ -4449,7 +4449,7 @@ null
 "DCE1E8": "E6DED3"
 }
 };
-var EHITUS = '9a6632eeb4fa';
+var EHITUS = 'f6b0ec5a0faf';
 var KH_XLSX = [
   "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",
