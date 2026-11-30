@@ -777,6 +777,7 @@ function hooldus1_() {
     samm('järjestus', function () { jarjesta_(pub, t); });
     if (!GRUPP_) samm(KLOON + ' teistesse gruppidesse', function () { kloon_(t); });
     samm('lukud', function () { kaitseKoik_(pub, t); });
+    samm('tühjad vormid', function () { tyhjadVormid_(pub); });
     samm('autahvel', function () { var f = pub.getSheetByName(T_FAME); if (f) { autahvliKorgus_(f); koigiAegade_(pub); } });
     samm('logi', function () { logiLyhemaks_(priv); });
     samm('ülevaade', function () {
@@ -2437,6 +2438,30 @@ function viited_(ala, vana, uus) {
   }
 }
 
+// Erik 29.–30.11: telefonis laadis põhigrupi tabel väga kaua (Swed kiiresti). Põhjus: varvid_ (v7 värviuuendus, käis ainult
+// vanemal tabelil) kirjutas igale tühjale lahtrile kuni reani 1000/1050 valge tausta ja musta kirja, kokku ~140 000
+// vormindatud tühja lahtrit (Swedis 0). Telefon laeb kõik need. Siin võetakse vorming maha ridadelt, kus pole sisu ega
+// skripti ala (piir = viimane sisuga rida, aga mitte vähem kui skripti ala). Üks kord tabeli kohta (VORMID_PUHAS:<id>).
+var VORMID_VER = '1';
+function tyhjadVormid_(pub) {
+  var pr = PropertiesService.getScriptProperties(), k = 'VORMID_PUHAS:' + pub.getId();
+  if (pr.getProperty(k) === VORMID_VER) return 0;
+  var piir = {}, n = 0;
+  piir[T_GUIDE] = 101; piir[T_ROSTER] = RR0 + N - 1; piir[T_BOARD] = VV0 + 2 + VV_MAX; piir[T_FAME] = KA0 + 2;
+  piir[T_RULES] = 70; piir[T_LOOS] = LS0 + LSN - 1;
+  pub.getSheets().forEach(function (sh) {
+    var p = piir[sh.getName()];
+    if (p === undefined && kuuInfo_(sh)) p = R0 + N + 2;       // kuu vahekaart: read 5–104 ja jalus 106–107
+    if (p === undefined) return;                             // võõras vahekaart: ei puutu
+    var algus = Math.max(sh.getLastRow(), p) + 1, nr = sh.getMaxRows();
+    if (algus > nr) return;
+    sh.getRange(algus, 1, nr - algus + 1, sh.getMaxColumns()).clearFormat();
+    n += nr - algus + 1;
+  });
+  pr.setProperty(k, VORMID_VER);
+  return n;
+}
+
 function varvid_(pub) {
   var P = {};
   Object.keys(KH_PATCH.palette || {}).forEach(function (k) { P['#' + k.toLowerCase()] = '#' + KH_PATCH.palette[k]; });
@@ -3731,6 +3756,7 @@ function kiire_() {
         try { eesmarkUuesti_(); } catch (e) { Logger.log('Eesmärk täis uuesti: ' + e.message); }
         tekstid_(pub);
         lisaVorming_(pub);                                   // enne muud, et üks ebaõnnestunud samm seda ei takistaks
+        try { tyhjadVormid_(pub); } catch (e) { Logger.log('Tühjad vormid: ' + e.message); }
         topeltElus_(g);
         try { vanadKuud_(pub); } catch (e) { Logger.log('Vana kuu: ' + e.message); }
         try { loosiLeht_(pub, g); } catch (e) { Logger.log('Loosi vahekaart: ' + e.message); }
@@ -4505,7 +4531,7 @@ null
 "DCE1E8": "E6DED3"
 }
 };
-var EHITUS = 'dd790b7c0d3e';
+var EHITUS = 'b213794e8a27';
 var KH_XLSX = [
   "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",
