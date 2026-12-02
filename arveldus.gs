@@ -641,13 +641,7 @@ function sendInvoiceEmail(ss, trainer, targetMonth, targetYear, total) {
   // Subject: Stuudio Üksus arve Month Year - invoiceNum
   const subject = `Stuudio Üksus arve ${monthName} ${targetYear} - ${invoiceNum}`;
 
-  const signature = `------------------------------------------
-Erik Epistoletto
-juhataja, treener
-Kehakultuuri stuudio Üksus
-Erika 14-201, Tallinn, Arsenali Keskus
-Tel: +37256667684
-[www.stuudioyksus.ee](https://www.stuudioyksus.ee)`;
+  const signature = invoiceSignaturePlain_();
 
   const body = `Tere ${firstName}!
 
@@ -663,12 +657,48 @@ ${signature}`;
 
   const pdfBlob = exportSheetAsPdf(ss, trainer.invoiceTab);
 
+  // Tekstiosa (ilma allkirjata) + HTML-allkiri, et koduleht oleks üks korralik link
+  const bodyText = body.slice(0, body.length - signature.length).replace(/\s+$/, '');
+
   GmailApp.sendEmail(recipientEmail, subject, body, {
+    htmlBody: invoiceTextToHtml_(bodyText) + invoiceSignatureHtml_(),
     attachments: pdfBlob ? [pdfBlob] : [],
     name: 'Üksus Stuudio'
   });
 
   Logger.log(`  Email sent to ${recipientEmail} for ${trainer.name}`);
+}
+
+// ── E-KIRJA ALLKIRI ───────────────────────────────────────────
+
+function invoiceTextToHtml_(text) {
+  const safe = String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#000000;line-height:1.5;">' +
+         safe.replace(/\n/g, '<br>') + '</div>';
+}
+
+function invoiceSignatureHtml_() {
+  const orange = '#E8820C', gray = '#595959', link = '#1155cc';
+  return '' +
+    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:' + gray + ';font-weight:bold;line-height:1.45;margin-top:18px;">' +
+      '<div style="color:' + orange + ';font-weight:bold;letter-spacing:1px;">-------------------------------------------</div>' +
+      '<div>Erik Epistoletto</div>' +
+      '<div>juhataja, treener</div>' +
+      '<div>Kehakultuuri stuudio Üksus</div>' +
+      '<div>Erika 14-201, Tallinn, Arsenali Keskus</div>' +
+      '<div>Tel: +37256667684</div>' +
+      '<div><a href="https://www.stuudioyksus.fit" style="color:' + link + ';text-decoration:underline;">www.stuudioyksus.fit</a></div>' +
+    '</div>';
+}
+
+function invoiceSignaturePlain_() {
+  return '-------------------------------------------\n' +
+         'Erik Epistoletto\n' +
+         'juhataja, treener\n' +
+         'Kehakultuuri stuudio Üksus\n' +
+         'Erika 14-201, Tallinn, Arsenali Keskus\n' +
+         'Tel: +37256667684\n' +
+         'www.stuudioyksus.fit';
 }
 
 // ── EXPORT SHEET AS PDF ───────────────────────────────────────
@@ -917,13 +947,7 @@ function sendGroupInvoiceEmail(ss, gTrainer, targetMonth, targetYear, total) {
   const invoiceNum = sheet.getRange('G3').getValue();
   const subject    = `Stuudio Üksus arve ${monthName} ${targetYear} - ${invoiceNum}`;
 
-  const signature = `------------------------------------------
-Erik Epistoletto
-juhataja, treener
-Kehakultuuri stuudio Üksus
-Erika 14-201, Tallinn, Arsenali Keskus
-Tel: +37256667684
-[www.stuudioyksus.ee](https://www.stuudioyksus.ee)`;
+  const signature = invoiceSignaturePlain_();
 
   const body = `Tere ${firstName}!
 
@@ -939,7 +963,11 @@ ${signature}`;
 
   const pdfBlob = exportSheetAsPdf(ss, gTrainer.invoiceTab);
 
+  // Tekstiosa (ilma allkirjata) + HTML-allkiri, et koduleht oleks üks korralik link
+  const bodyText = body.slice(0, body.length - signature.length).replace(/\s+$/, '');
+
   GmailApp.sendEmail(recipientEmail, subject, body, {
+    htmlBody: invoiceTextToHtml_(bodyText) + invoiceSignatureHtml_(),
     attachments: pdfBlob ? [pdfBlob] : [],
     name: 'Üksus Stuudio'
   });
