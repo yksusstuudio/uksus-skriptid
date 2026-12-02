@@ -2179,11 +2179,15 @@ function lisaVorming_(pub) {
 
 // Erik 1.12: „Σ kokku“ rida (106. järel, R0 + N + 2) on sekundite kuul tundides ja minutites (päeva all „1h30m“,
 // KOKKU all „13h ja 3m“), kordustega kuul number nagu enne. Ainult valemid, kõigil kuu vahekaartidel (ka lõppenud kuudel).
+// 2.12: tühja valemi ('') kirjutamine andis Sheetsis AI:AK lahtritesse #ERROR!, seepärast ainult D:AH ja AL eraldi ning AI:AK tühjaks.
 function summaRida_(sh, mall) {
   if (!mall || kuuKohti_(sh) !== N) return;
-  var r = R0 + N + 2, mf = mall.getRange(r, FD, 1, 38 - FD + 1).getFormulasR1C1(), ala = sh.getRange(r, FD, 1, 38 - FD + 1);
-  if (!mf[0][0] || !mf[0][38 - FD]) return;
-  if (JSON.stringify(ala.getFormulasR1C1()) !== JSON.stringify(mf)) ala.setFormulasR1C1(mf);
+  var r = R0 + N + 2, mp = mall.getRange(r, FD, 1, 31).getFormulasR1C1(), mk = mall.getRange(r, 38).getFormulasR1C1()[0][0];
+  if (!mp[0][0] || !mk) return;
+  var p = sh.getRange(r, FD, 1, 31), k = sh.getRange(r, 38), vahe = sh.getRange(r, FD + 31, 1, 38 - FD - 31);
+  if (JSON.stringify(p.getFormulasR1C1()) !== JSON.stringify(mp)) p.setFormulasR1C1(mp);
+  if (k.getFormulasR1C1()[0][0] !== mk) k.setFormulasR1C1([[mk]]);
+  if (vahe.getValues()[0].some(function (x) { return x !== ''; }) || vahe.getFormulas()[0].some(function (x) { return x; })) vahe.clearContent();
 }
 
 function kuuMall_(sh, mall) {
@@ -4542,7 +4546,7 @@ null
 "DCE1E8": "E6DED3"
 }
 };
-var EHITUS = '6db7c67554ca';
+var EHITUS = '827f1dea2b19';
 var KH_XLSX = [
   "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",
