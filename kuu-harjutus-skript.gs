@@ -3711,16 +3711,22 @@ function korda_(fn) {
 }
 
 // Kiire kontroll iga päästiku alguses. Ei viska kunagi viga.
+// Erik 2.12: Google saatis nädalaga 21 tõrkekirja („server error occurred“, minutipäästik kuuHarjutusVersioon). Nüüd on ka skripti
+// mälu esimene lugemine try sees: kui Google'i server ei vasta, jääb see minut vahele ja järgmine minut proovib uuesti, viga ei lenda välja.
 function versioon(kiire, e) {
-  var p0 = PropertiesService.getScriptProperties(), raske = true;
+  var p0 = null, raske = true;
   if (kiire) {
     MINUT_ALGUS = Date.now();
-    var eelmine = Number(p0.getProperty('MINUT_KAIB')) || 0, sk = Number(p0.getProperty('SEADISTA_KAIB')) || 0;
-    raske = !(eelmine && MINUT_ALGUS - eelmine < 6 * 60 * 1000) && !(sk && MINUT_ALGUS - sk < 7 * 60 * 1000);
-    if (raske) p0.setProperty('MINUT_KAIB', String(MINUT_ALGUS));
-    else Logger.log('Eelmine minutikäivitus või Seadista käib veel: linnukesed ja päästikute kontroll jäävad sel minutil vahele.');
+    try {
+      p0 = PropertiesService.getScriptProperties();
+      var eelmine = Number(p0.getProperty('MINUT_KAIB')) || 0, sk = Number(p0.getProperty('SEADISTA_KAIB')) || 0;
+      raske = !(eelmine && MINUT_ALGUS - eelmine < 6 * 60 * 1000) && !(sk && MINUT_ALGUS - sk < 7 * 60 * 1000);
+      if (raske) p0.setProperty('MINUT_KAIB', String(MINUT_ALGUS));
+      else Logger.log('Eelmine minutikäivitus või Seadista käib veel: linnukesed ja päästikute kontroll jäävad sel minutil vahele.');
+    } catch (err) { Logger.log('Skripti mälu ei vastanud (' + (err && err.message ? err.message : err) + '), proovin järgmisel minutil.'); return; }
   }
   try { versioon1_(kiire, e, raske); }
+  catch (err) { Logger.log('Versioon: ' + (err && err.message ? err.message : err)); }
   finally { if (kiire && raske) try { p0.deleteProperty('MINUT_KAIB'); } catch (err) {} }
 }
 function versioon1_(kiire, e, raske) {
@@ -3857,7 +3863,7 @@ function kuuHarjutusYlevaade() { KuuHarjutus.ylevaade(); }
 function kuuHarjutusNimekiri() { KuuHarjutus.nimekiri(); }
 function kuuHarjutusKloon() { KuuHarjutus.kloonOotel(); }
 function kuuHarjutusPaastikudNaita() { return KuuHarjutus.paastikudNaita(); }   // editoris: päästikute ülevaade (Erik 4.11)
-function kuuHarjutusVersioon() { KuuHarjutus.versioon(true); }
+function kuuHarjutusVersioon() { try { KuuHarjutus.versioon(true); } catch (err) { Logger.log('Versioon: ' + (err && err.message ? err.message : err)); } }   // minutipäästik ei viska kunagi viga (Erik 2.12)
 function kuuHarjutusPaastikud() { return KuuHarjutus.paastikudKorda(); }   // „Arhiiv & tähtajad“ öine käivitus kutsub seda (Erik 2.11)
 function kuuHarjutusAutoSeadista() { KuuHarjutus.autoSeadista(); }
 
@@ -4546,7 +4552,7 @@ null
 "DCE1E8": "E6DED3"
 }
 };
-var EHITUS = '827f1dea2b19';
+var EHITUS = '741bcbd5b0ce';
 var KH_XLSX = [
   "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",
