@@ -1054,6 +1054,7 @@ function kp_(s) { var d = ymd_(s); return d[2] + '.' + (d[1] < 10 ? '0' : '') + 
 // Erik 6.12: osaleja saab ise kirja, kui ta läheb automaatselt pausile või kustub. Aadress on nimekirja veerus G; kui seda pole, kirja pole.
 // Läheb kohe (mitte korraldaja koondkirja), vastus läheb korraldajale. Üks viga ei peata öist tööd ega teisi kirju.
 var OSALEJA_KIRI = true;
+var OSALEJA_LOPP = 'See e-kiri on saadetud automaatselt. / This email was sent automatically.';   // Erik 6.12
 var ET_GEN = ['jaanuari', 'veebruari', 'märtsi', 'aprilli', 'mai', 'juuni', 'juuli', 'augusti', 'septembri', 'oktoobri', 'novembri', 'detsembri'];
 var ET_INE = ['jaanuaris', 'veebruaris', 'märtsis', 'aprillis', 'mais', 'juunis', 'juulis', 'augustis', 'septembris', 'oktoobris', 'novembris', 'detsembris'];
 var EN_M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -1095,7 +1096,7 @@ function osalejaKiri_(pub, plan, liik, nimi, epost, a) {
       'Just type the same name (' + nimi + ') and the same email (' + epost + ') on the “Nimekiri | Roster” tab again and your history continues right away! Sheet: ' + url;
   }
   var o = { to: epost, name: 'Kuu harjutus', subject: pealkiri.replace('Kuu harjutus', 'Kuu harjutus' + silt_()),
-    body: 'Tere, ' + nimi + '!\n\n' + et + '\n\n— — —\n\nHi ' + nimi + '!\n\n' + en };
+    body: 'Tere, ' + nimi + '!\n\n' + et + '\n\n— — —\n\nHi ' + nimi + '!\n\n' + en + '\n\n— — —\n\n' + OSALEJA_LOPP };
   var vastus = plan ? saaja_(plan) : '';
   if (vastus) o.replyTo = vastus;
   try { MailApp.sendEmail(o); return true; } catch (err) { console.log('osaleja kiri ' + nimi + ': ' + err); return false; }
@@ -4891,7 +4892,7 @@ null
 "DCE1E8": "E6DED3"
 }
 };
-var EHITUS = '2dfe4d2d6d0d';
+var EHITUS = 'c1285bfb315d';
 var KH_XLSX = [
   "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",
