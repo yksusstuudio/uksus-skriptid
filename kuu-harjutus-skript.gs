@@ -902,7 +902,7 @@ var PAUSI_PAEVI = 7;                                         // 0 = reegel välj
 // viimase päeva tulemuse kirja alles 1. kuupäeval, tuleb järgmisel ööl ise tagasi (tagasiPausilt_). Saadab korraldajale kirja.
 function autoPaus_(pub, plan, t) {
   kuulehed_(pub, true).forEach(function (m) { if (!m.frozen && t > m.end) staatiline_(m); });   // lõppenud kuu nimed ei tohi ridade liikumisega nihkuda
-  var tagasi = tagasiPausilt_(pub, t), nimed = eiTaitnud_(pub, t), to = plan ? saaja_(plan) : '';
+  var tagasi = tagasiPausilt_(pub, t), nimed = eiTaitnud_(pub, t, plan), to = plan ? saaja_(plan) : '';
   if (nimed.length && to) kiri_({ to: to, subject: 'Kuu harjutus' + silt_() + ': ' + nimed.length + ' pausile', body: 'Viimase 7 päeva jooksul polnud kirjeid, seepärast alustavad uut kuud pausil: ' + nimed.join(', ') +
     '.\nNad ei ole uue kuu ühises eesmärgis ega protsentides. Nad saavad tagasi, kui valivad nimekirjas „Osalen“.\n\nNo entries in the last 7 days, so these people start the new month paused: ' + nimed.join(', ') +
     '.\nThey are not counted in the new month\'s group goal or percentages. They can come back by picking “Osalen · In” on the roster.' });
@@ -943,7 +943,7 @@ function tagasiPausilt_(pub, t) {
   return tulemus;
 }
 
-function eiTaitnud_(pub, t) {
+function eiTaitnud_(pub, t, plan) {
   if (!PAUSI_PAEVI) return [];
   var ro = pub.getSheetByName(T_ROSTER);
   if (!ro || nimekirjaKohti_(ro) < N) return [];
@@ -965,7 +965,7 @@ function eiTaitnud_(pub, t) {
     return i >= 0 ? vp0[i] : [];
   });
   var kirje = function (x) { return typeof x === 'number' || /^[JH]$/i.test(str_(x)); };
-  var nimed = [], elavad = kuud.filter(function (m) { return !m.frozen && m.start > vana.end; });
+  var nimed = [], kirjad = [], elavad = kuud.filter(function (m) { return !m.frozen && m.start > vana.end; });
   v.forEach(function (r, k) {
     var nimi = str_(r[0]), liitus = toSerial_(r[2]);
     if (!nimi || nimi.toLowerCase() === KLOON.toLowerCase() || r[1] === PAUSE || r[1] === REMOVE || str_(r[4]) === REMOVE) return;
@@ -976,8 +976,12 @@ function eiTaitnud_(pub, t) {
       'There were no entries in the last 7 days of the month, so you start the new month paused. Want to continue? Pick “Osalen · In” here.');
     ro.getRange(RR0 + k, 6).setValue(PAUSE);
     elavad.forEach(function (m) { tyhjenda_(m, k, false); });
-    nimed.push(nimi);
+    nimed.push(nimi); kirjad.push([nimi, k]);
   });
+  if (kirjad.length && EPOST_UUS && ro.getMaxColumns() >= EP) {
+    var ep = ro.getRange(RR0, EP, N, 1).getValues();
+    kirjad.forEach(function (x) { osalejaKiri_(pub, plan, 'kuulopp', x[0], ep[x[1]][0], { vana: vana, uus: uus }); });
+  }
   if (t === vana.end + 1) props.setProperty('eitaitnudnimed:' + pub.getId() + ':' + vana.start, JSON.stringify(nimed));
   return nimed;
 }
@@ -998,7 +1002,7 @@ function kirjeteta_(pub, plan, t) {
   if (!m || t < m.start + ALGUSE_PAEVI) return [];
   var v = ro.getRange(RR0, 2, N, 5).getValues(), mv = m.sh.getRange(R0, 1, N, FD - 1 + m.days).getValues();
   var kirje = function (x) { return typeof x === 'number' || /^[JH]$/i.test(str_(x)); };
-  var nimed = [], read = [];
+  var nimed = [], read = [], hilised = [];
   v.forEach(function (r, k) {
     var nimi = str_(r[0]), liitus = toSerial_(r[2]);
     if (!nimi || nimi.toLowerCase() === KLOON.toLowerCase() || str_(r[1]) !== IN || str_(r[4]) !== IN) return;
@@ -1009,8 +1013,12 @@ function kirjeteta_(pub, plan, t) {
     ro.getRange(RR0 + k, 3).setValue(PAUSE).setNote(ALGUSE_MARKUS);
     ro.getRange(RR0 + k, 6).setValue(PAUSE);
     elavad.forEach(function (x) { tyhjenda_(x, k, false); });
-    nimed.push(nimi); read.push(k);
+    nimed.push(nimi); read.push(k); hilised.push(algus > m.start);
   });
+  if (read.length && EPOST_UUS && ro.getMaxColumns() >= EP) {
+    var ep = ro.getRange(RR0, EP, N, 1).getValues();
+    read.forEach(function (k, i) { osalejaKiri_(pub, plan, 'algus', nimed[i], ep[k][0], { kuu: m, hiline: hilised[i] }); });
+  }
   if (read.length) pausidLoppu_(pub, t, false, read);                           // Erik 5.11: pausile minnes nimekirja kõige lõppu
   var to = nimed.length && plan ? saaja_(plan) : '';
   if (to) kiri_({ to: to, subject: 'Kuu harjutus' + silt_() + ': ' + nimed.length + ' pausile', body: 'Esimese ' + ALGUSE_PAEVI + ' päeva jooksul polnud kirjeid, seepärast on nad nüüd pausil ja nende rida kadus kuu vahekaardilt: ' +
@@ -1042,6 +1050,57 @@ var EPOST_ABI = 'Sinu e-posti aadress. Seda näevad kõik, kellel on tabeli link
 function epostOk_(s) { return /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]{2,}$/.test(str_(s)); }
 function grupiSilt_() { return GRUPP_ ? GRUPP_.nimi : 'Põhigrupp'; }
 function kp_(s) { var d = ymd_(s); return d[2] + '.' + (d[1] < 10 ? '0' : '') + d[1] + '.' + d[0]; }
+
+// Erik 6.12: osaleja saab ise kirja, kui ta läheb automaatselt pausile või kustub. Aadress on nimekirja veerus G; kui seda pole, kirja pole.
+// Läheb kohe (mitte korraldaja koondkirja), vastus läheb korraldajale. Üks viga ei peata öist tööd ega teisi kirju.
+var OSALEJA_KIRI = true;
+var OSALEJA_LOPP = 'See e-kiri on saadetud automaatselt. / This email was sent automatically.';   // Erik 6.12
+var ET_GEN = ['jaanuari', 'veebruari', 'märtsi', 'aprilli', 'mai', 'juuni', 'juuli', 'augusti', 'septembri', 'oktoobri', 'novembri', 'detsembri'];
+var ET_INE = ['jaanuaris', 'veebruaris', 'märtsis', 'aprillis', 'mais', 'juunis', 'juulis', 'augustis', 'septembris', 'oktoobris', 'novembris', 'detsembris'];
+var EN_M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function osalejaKiri_(pub, plan, liik, nimi, epost, a) {
+  if (!EPOST_UUS || !OSALEJA_KIRI) return false;
+  epost = str_(epost);
+  if (!epostOk_(epost)) return false;
+  a = a || {};
+  // Erik 6.12: tekstid tema sõnadega ja tema stiilis („asi pole kirja panemises ja bürokraatias vaid osalemises“).
+  var url = pub.getUrl().replace(/\/edit.*$/, '/edit'), et, en, pealkiri;
+  var kn = function (m) { return ymd_(m.start)[1] - 1; };
+  var kaob = 'Kui sa ' + KUSTUTA_PAEVI + ' päeva jooksul ikka ei osale, kustub sinu nimi nimekirjast, aga sinu varasemad tulemused jäävad alles.';
+  var kaobEN = 'If you still don\'t take part within ' + KUSTUTA_PAEVI + ' days, your name is deleted from the roster, but your earlier results stay.';
+  var tule = 'Oled väga oodatud jätkama kohe praegu! Täpsemalt isegi nõutud! 💪', tuleEN = 'You\'re very welcome to continue right now! Actually, it\'s required! 💪';
+  if (liik === 'kuulopp') {
+    pealkiri = 'Kuu harjutus: oled ' + ET_INE[kn(a.uus)] + ' pausil';
+    et = 'Märkasime, et sa pole meie ühisesse kuu harjutuse väljakutse faili juba ' + PAUSI_PAEVI + ' päeva oma tulemusi kirjutanud. 🤔\n\n' +
+      'Me ei tea, mis su trenniplaanid on, seetõttu paneme sind hetkel ' + ET_INE[kn(a.uus)] + ' pausile. Sinu rida ei ole ' + ET_GEN[kn(a.uus)] + ' tabis ja sind ei arvestata grupi ühises eesmärgis.\n\n' +
+      tule + '\n\nSelleks märgi „Nimekiri“ tabis nime kõrval „Osalen“ ja sinu rida tuleb kohe tagasi! Tabel: ' + url + '\n\n' + kaob;
+    en = 'We noticed you haven\'t written your results into our shared monthly challenge sheet for ' + PAUSI_PAEVI + ' days already. 🤔\n\n' +
+      'We don\'t know what your training plans are, so for now we\'re putting you on pause for ' + EN_M[kn(a.uus)] + '. Your row is not on the ' + EN_M[kn(a.uus)] + ' tab and you are not counted in the group goal.\n\n' +
+      tuleEN + '\n\nJust pick “Osalen · In” next to your name on the “Nimekiri | Roster” tab and your row comes back at once! Sheet: ' + url + '\n\n' + kaobEN;
+  } else if (liik === 'algus') {
+    pealkiri = 'Kuu harjutus: oled pausil';
+    et = 'Märkasime, et sa pole ' + (a.hiline ? ALGUSE_PAEVI + ' päeva jooksul pärast liitumist' : ET_GEN[kn(a.kuu)] + ' esimese ' + ALGUSE_PAEVI + ' päeva jooksul') +
+      ' meie ühisesse kuu harjutuse väljakutse faili oma tulemusi kirjutanud. 🤔\n\n' +
+      'Me ei tea, mis su trenniplaanid on, seetõttu paneme sind hetkel pausile. Sinu rida ei ole ' + ET_GEN[kn(a.kuu)] + ' tabis ja sind ei arvestata grupi ühises eesmärgis.\n\n' +
+      tule + '\n\nSelleks märgi „Nimekiri“ tabis nime kõrval „Osalen“ ja saad kohe uuesti alustada! Tabel: ' + url + '\n\n' + kaob;
+    en = 'We noticed you haven\'t written your results into our shared monthly challenge sheet ' + (a.hiline ? 'in the ' + ALGUSE_PAEVI + ' days since you joined' : 'in the first ' + ALGUSE_PAEVI + ' days of ' + EN_M[kn(a.kuu)]) + '. 🤔\n\n' +
+      'We don\'t know what your training plans are, so for now we\'re putting you on pause. Your row is not on the ' + EN_M[kn(a.kuu)] + ' tab and you are not counted in the group goal.\n\n' +
+      tuleEN + '\n\nJust pick “Osalen · In” next to your name on the “Nimekiri | Roster” tab and you can start again right away! Sheet: ' + url + '\n\n' + kaobEN;
+  } else {
+    pealkiri = 'Kuu harjutus: ootame sind tagasi!';
+    et = 'Sa pole juba ' + KUSTUTA_PAEVI + ' päeva meie ühises kuu harjutuse väljakutses kaasa teinud, seetõttu võtsime su nime hetkel nimekirjast maha. 🤔\n\n' +
+      'Ära muretse, kõik sinu varasemad tulemused, võidud ja koht Autahvlil jäävad sinu nimega alles.\n\nOotame sind väga tagasi! 💪\n\n' +
+      'Selleks kirjuta „Nimekiri“ tabis uuesti sama nimi (' + nimi + ') ja sama e-post (' + epost + ') ja sinu ajalugu jätkub kohe! Tabel: ' + url;
+    en = 'You haven\'t taken part in our shared monthly challenge for ' + KUSTUTA_PAEVI + ' days already, so for now we took your name off the roster. 🤔\n\n' +
+      'Don\'t worry, all your earlier results, wins and your place in the Hall of Fame stay under your name.\n\nWe\'d love to have you back! 💪\n\n' +
+      'Just type the same name (' + nimi + ') and the same email (' + epost + ') on the “Nimekiri | Roster” tab again and your history continues right away! Sheet: ' + url;
+  }
+  var o = { to: epost, name: 'Kuu harjutus', subject: pealkiri.replace('Kuu harjutus', 'Kuu harjutus' + silt_()),
+    body: 'Tere, ' + nimi + '!\n\n' + et + '\n\n— — —\n\nHi ' + nimi + '!\n\n' + en + '\n\n— — —\n\n' + OSALEJA_LOPP };
+  var vastus = plan ? saaja_(plan) : '';
+  if (vastus) o.replyTo = vastus;
+  try { MailApp.sendEmail(o); return true; } catch (err) { console.log('osaleja kiri ' + nimi + ': ' + err); return false; }
+}
 
 // Privaatse tabeli vahekaart „Kuu harjutuse osalejad“: { sh, v } (v = read ilma päiseta). luua: kui puudub, tee (alati viimaseks).
 function reg_(luua) {
@@ -1156,7 +1215,7 @@ function kustuta40_(pub, plan, t) {
     maha.push(k);
   });
   if (!maha.length) return [];
-  var reg = reg_(true), nimed = [];
+  var reg = reg_(true), nimed = [], kirjad = [];
   var kuud = kuulehed_(pub);
   kuud.forEach(function (m) { if (m.frozen || t > m.end) staatiline_(m); });   // lõppenud kuu nimed jäävad paigale ja alles
   for (var i = maha.length - 1; i >= 0; i--) {
@@ -1165,7 +1224,7 @@ function kustuta40_(pub, plan, t) {
     regPane_(reg, nimi, epostOk_(ep) ? ep : '', 'kustutatud ' + kp_(t) + ' (' + KUSTUTA_PAEVI + ' päeva kirjeteta)', '');
     v.splice(k, 1); v.push(['', '', '', '', '', '']);
     notes.splice(k, 1); notes.push(['', '', '', '', '', '']);
-    nimed.unshift(nimi);
+    nimed.unshift(nimi); kirjad.unshift([nimi, ep]);
   }
   ro.getRange(RR0, 2, N, 1).clearDataValidations();
   try {
@@ -1178,6 +1237,7 @@ function kustuta40_(pub, plan, t) {
     body: KUSTUTA_PAEVI + ' päeva jooksul polnud kirjeid, seepärast kustusid nimekirjast ja käimasolevatelt kuudelt: ' + nimed.join(', ') + '.\n' +
       'Lõppenud kuude tulemused, võidud ja Autahvel jäävad nende nimega alles. Nimed ja e-postid on privaatse tabeli vahekaardil „' + T_REG + '“. ' +
       'Kui nad kirjutavad nimekirja sama nime ja sama e-posti, jätkub nende ajalugu.' });
+  kirjad.forEach(function (x) { osalejaKiri_(pub, plan, 'kustutus', x[0], x[1]); });
   return nimed;
 }
 
@@ -4832,7 +4892,7 @@ null
 "DCE1E8": "E6DED3"
 }
 };
-var EHITUS = 'd859febb1cfd';
+var EHITUS = 'c1285bfb315d';
 var KH_XLSX = [
   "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",
