@@ -310,7 +310,11 @@ function saadaProov_(plan) {
 // ================================================================ päästikud
 
 // Iga öö kell 0–1.
-function oine() { hooldus_(); }
+function oine() {
+  try { hooldus_(); } finally {
+    try { koondSaada_(26 * 3600 * 1000); } catch (err) { Logger.log(err); }   // varu: kui hommikune töö jäi vahele, ei jää kirjad seisma
+  }
+}
 
 // Iga päev kell 10 (10.00–10.15): postitused ja meeldetuletused; numbrid arvutatakse sel ajal uuesti.
 function hommik() {
@@ -319,6 +323,7 @@ function hommik() {
   try {
     var vead = [];
     koigile_(null, function () { try { hommik1_(); } catch (err) { vead.push(err && err.message ? err.message : String(err)); } });
+    koondSaada_();                                          // Erik 6.12: kõik selle päeva kirjad (ka öised) ühes kirjas
     if (vead.length) throw new Error(vead.join(' | '));
   } finally { lock.releaseLock(); }
 }
@@ -2034,7 +2039,7 @@ function saada_(to, nimi, et, en, proov, lisa) {
   var body = 'Postitus "' + nimi + '" on valmis.' + (enUrl ? '\nIngliskeelne dokument: ' + enUrl : '') + '\n\nEESTI KEELES\n' + et + '\n\nAva WhatsAppis: https://wa.me/?text=' + encodeURIComponent(et) +
     '\n\n\nIN ENGLISH\n' + en + '\n\nOpen in WhatsApp: https://wa.me/?text=' + encodeURIComponent(en) +
     (lisa ? '\n\n\nKÜSIMUS\n' + lisa[0] + '\n\n' + lisa[1] : '');
-  kiri_({ to: to, subject: (proov ? 'PROOV · ' : '') + 'Kuu harjutus: ' + nimi, body: body, htmlBody: html, name: 'Kuu harjutus' });
+  kiri_({ to: to, subject: (proov ? 'PROOV · ' : '') + 'Kuu harjutus: ' + nimi, body: body, htmlBody: html, name: 'Kuu harjutus' }, proov);
 }
 
 function saaja_(plan) {
@@ -3536,9 +3541,84 @@ function props_() {
 }
 
 // E-kirja pealkirjas on teise grupi nimi: „Kuu harjutus · Swed: Start“.
-function kiri_(o) {
-  o.subject = String(o.subject).replace('Kuu harjutus', 'Kuu harjutus' + silt_());
-  MailApp.sendEmail(o);
+// Erik 6.12: kõik ühe päeva kirjad tulevad ühes kirjas. Kiri läheb järjekorda (skripti mälu, võtmed KOOND:…) ja koondSaada_ saadab
+// järjekorra kord päevas hommikuse töö lõpus (kell 10). Kohe läheb ainult see, mille Erik ise menüüst tellib (proovikirjad).
+var KOOND = true;                                            // false = iga kiri eraldi (vanad testid)
+var KOOND_TYKK = 2500;                                       // tähemärki ühes mäluväärtuses (piir on 9 kB)
+function kiri_(o, kohe) {
+  if (String(o.subject).indexOf('Kuu harjutus' + silt_()) < 0 || !silt_()) o.subject = String(o.subject).replace('Kuu harjutus', 'Kuu harjutus' + silt_());   // pausikirjadel oli nimi juba sees („· Swed · Swed“)
+  if (!KOOND || kohe) { MailApp.sendEmail(o); return; }
+  var p = PropertiesService.getScriptProperties(), id = 'KOOND:' + Date.now() + '-' + Math.floor(Math.random() * 1e6) + ':';
+  var j = JSON.stringify({ to: o.to, subject: o.subject, body: o.body || '', htmlBody: o.htmlBody || '', name: o.name || 'Kuu harjutus', aeg: Date.now() });
+  var n = Math.ceil(j.length / KOOND_TYKK), v = {};
+  for (var i = 0; i < n; i++) v[id + ('00' + i).slice(-3) + '/' + n] = j.slice(i * KOOND_TYKK, (i + 1) * KOOND_TYKK);
+  p.setProperties(v);                                        // ühe kirja tükid korraga: pooleldi kirja ei jää
+}
+
+// Järjekorras olevad kirjad, vanim enne. Poolikud (tükk puudu) jäävad välja ja kustuvad 3 päeva pärast.
+function koondKirjad_() {
+  var p = PropertiesService.getScriptProperties(), koik = p.getProperties(), grupid = {}, vead = [];
+  Object.keys(koik).forEach(function (k) {
+    var m = /^(KOOND:[^:]+:)(\d{3})\/(\d+)$/.exec(k);
+    if (!m) return;
+    var g = grupid[m[1]] = grupid[m[1]] || { id: m[1], n: Number(m[3]), osad: {}, votmed: [] };
+    g.osad[Number(m[2])] = koik[k]; g.votmed.push(k);
+  });
+  var kirjad = [];
+  Object.keys(grupid).forEach(function (id) {
+    var g = grupid[id], j = '';
+    for (var i = 0; i < g.n; i++) { if (!(i in g.osad)) { j = null; break; } j += g.osad[i]; }
+    var o = null;
+    try { o = j === null ? null : JSON.parse(j); } catch (err) { o = null; }
+    if (o) { o.votmed = g.votmed; kirjad.push(o); return; }
+    var aeg = Number(id.split(':')[1].split('-')[0]) || 0;
+    if (Date.now() - aeg > 3 * 86400000) g.votmed.forEach(function (k) { p.deleteProperty(k); });
+  });
+  return kirjad.sort(function (a, b) { return a.aeg - b.aeg; });
+}
+
+// Saadab järjekorra: iga saaja saab ühe kirja. Ainult üks kiri = saadetakse nii nagu ta on. vanus = saada ainult siis, kui vanim on vähemalt nii vana (ms).
+function koondSaada_(vanus) {
+  if (!KOOND) return 0;
+  var p = PropertiesService.getScriptProperties(), kirjad = koondKirjad_();
+  if (!kirjad.length || (vanus && Date.now() - kirjad[0].aeg < vanus)) return 0;
+  var saajad = {}, jarjekord = [], saadetud = 0;
+  kirjad.forEach(function (o) {
+    var k = String(o.to).toLowerCase();
+    if (!saajad[k]) { saajad[k] = []; jarjekord.push(k); }
+    saajad[k].push(o);
+  });
+  jarjekord.forEach(function (k) {
+    var kk = saajad[k];
+    try {
+      var o = kk.length === 1 ? { to: kk[0].to, subject: kk[0].subject, body: kk[0].body, name: kk[0].name } : koondKiri_(kk);
+      if (kk.length === 1 && kk[0].htmlBody) o.htmlBody = kk[0].htmlBody;
+      MailApp.sendEmail(o);
+    } catch (err) { Logger.log('Koondkiri: ' + err); return; }              // jääb järjekorda, järgmine kord uuesti
+    kk.forEach(function (o) { o.votmed.forEach(function (x) { p.deleteProperty(x); }); });
+    saadetud++;
+  });
+  return saadetud;
+}
+
+// Pealkirjas on kirjade lühinimed („Kuu harjutus · 6.12: Nädala seis, Swed: Nädala seis, 2 pausile“), sees iga kiri oma pealkirja all.
+function koondKiri_(kk) {
+  var lyhike = function (s) { return String(s).replace(/^(PROOV · )?Kuu harjutus( · )?/, '$1').replace(/^:\s*/, '').trim() || String(s); };
+  var nimed = kk.map(function (o) { return lyhike(o.subject); });
+  var paev = Utilities.formatDate(new Date(kk[kk.length - 1].aeg), TZ, 'd.MM');
+  var subject = 'Kuu harjutus · ' + paev + ': ' + nimed.join(', ');
+  if (subject.length > 230) subject = subject.slice(0, 227) + '…';
+  var html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#2B241E;max-width:560px">' +
+    '<p>Selles kirjas on ' + kk.length + ' Kuu harjutuse teadet:</p><ol style="margin:0 0 8px 0;padding-left:22px">' +
+    nimed.map(function (n) { return '<li>' + html_(n) + '</li>'; }).join('') + '</ol>' +
+    kk.map(function (o, i) {
+      return '<hr style="border:none;border-top:2px solid #D9CEC0;margin:26px 0 6px">' +
+        '<h2 style="font-size:18px;margin:6px 0 8px">' + (i + 1) + '. ' + html_(nimed[i]) + '</h2>' +
+        (o.htmlBody || '<div style="white-space:pre-wrap">' + html_(o.body) + '</div>');
+    }).join('') + '</div>';
+  var body = 'Selles kirjas on ' + kk.length + ' Kuu harjutuse teadet: ' + nimed.join(', ') + '.' +
+    kk.map(function (o, i) { return '\n\n\n========== ' + (i + 1) + '. ' + nimed[i] + ' ==========\n\n' + o.body; }).join('');
+  return { to: kk[0].to, subject: subject, body: body, htmlBody: html, name: 'Kuu harjutus' };
 }
 
 // Menüüst „Lisa uus grupp“: uus plaani vahekaart (harjutused tulevad põhiplaanist) ja Seadista teeb grupile ühise tabeli.
@@ -4548,7 +4628,7 @@ null
 "DCE1E8": "E6DED3"
 }
 };
-var EHITUS = '1883d141bb04';
+var EHITUS = '16c80301795c';
 var KH_XLSX = [
   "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",
