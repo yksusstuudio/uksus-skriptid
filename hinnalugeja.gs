@@ -426,6 +426,8 @@ function runArchiveAndDueList() {
 function nightly() {
   // Kuu harjutuse päästikute varukontroll (Erik 2.11: „et ta ei lülituks välja no matter what“): lisab puuduvad, midagi ei kustuta.
   try { if (typeof kuuHarjutusPaastikud === "function") kuuHarjutusPaastikud(); } catch (e) { Logger.log("Kuu harjutuse päästikud: " + e); }
+  // Arsenali/Telia valvur (Erik 6.12): kui beatbeatinc'i skript seisab, saad siit kirja.
+  try { arsenalValvur(); } catch (e) { Logger.log("Arsenali valvur: " + e); }
   var sp = PropertiesService.getScriptProperties();
   if (sp.getProperty("PAUSED") === "yes") return;
   var lock = LockService.getDocumentLock();
@@ -607,6 +609,66 @@ function sendToBalance() {
   try { syncBalance_(seaded, today); } catch (e) { toast("Bilanssi (grupid) viga: " + e.message); }
   try { syncKadri_(today); } catch (e) { toast("Bilanssi (Kadri) viga: " + e.message); }
   toast("Bilanssi saadetud.");
+}
+
+/* ===== ARSENALI / TELIA VALVUR (Erik 6.12) =====
+ * Arsenali skript jookseb beatbeatinc kontolt ja kui Google seal loa ära võtab, seisab vaikselt.
+ * See kontroll jookseb siit (öine käivitus) ja saadab kirja, kui Bilansis on Rent / Kommunaalid /
+ * Telia kuu tühi ja arve tavaline tähtaeg on möödas. Kiri tuleb uuesti ainult siis, kui puuduvate
+ * kuude nimekiri muutub, või kord nädalas, kuni lahtrid on täis. Midagi ei kirjutata. */
+var VALVUR = {
+  fileId: "__BILANSS_FAILI_ID__",
+  tab: "Bilans 2026",
+  year: 2026,
+  startMonth: 3,
+  firstCol: 2,                      // B = jaanuar
+  to: "yksus.stuudio@gmail.com",
+  link: "https://script.google.com/d/1T9rTOo3oanLecTiVg0a7QdGiRebRb4wxc0FAHTKDh1ELJJAn_n2zdlzc/edit?authuser=beatbeatinc@gmail.com",
+  // kuu M arve viimane tavaline saabumise päev: next 0 = samal kuul, 1 = järgmisel kuul
+  rows: [
+    { name: "Rent",        test: function (a) { return a === "rent"; },               next: 0, day: 7 },
+    { name: "Kommunaalid", test: function (a) { return a.indexOf("kommunaal") !== -1; }, next: 1, day: 20 },
+    { name: "Telia",       test: function (a) { return a.indexOf("telia") !== -1; },     next: 1, day: 7 }
+  ],
+  key: "ARSENAL_VALVUR"
+};
+function arsenalValvur() {
+  var now = new Date();
+  if (now.getFullYear() < VALVUR.year) return;
+  var sh = SpreadsheetApp.openById(VALVUR.fileId).getSheetByName(VALVUR.tab);
+  if (!sh) return;
+  var labels = sh.getRange(1, 1, sh.getLastRow(), 1).getValues();
+  var gaps = [];
+  VALVUR.rows.forEach(function (r) {
+    var row = null;
+    for (var i = 0; i < labels.length; i++) {
+      var a = String(labels[i][0]).trim().toLowerCase();
+      if (a && r.test(a)) { row = i + 1; break; }
+    }
+    if (!row) { gaps.push(r.name + ": rida puudub"); return; }
+    var vals = sh.getRange(row, VALVUR.firstCol, 1, 12).getValues()[0];
+    for (var mo = VALVUR.startMonth; mo <= 12; mo++) {
+      var deadline = new Date(VALVUR.year, mo - 1 + r.next, r.day + 1);
+      if (now.getTime() < deadline.getTime()) break;
+      if (vals[mo - 1] === "" || vals[mo - 1] === null)
+        gaps.push(r.name + " " + ["", "jaanuar", "veebruar", "märts", "aprill", "mai", "juuni", "juuli",
+          "august", "september", "oktoober", "november", "detsember"][mo] + " (rida " + row + ")");
+    }
+  });
+  var sp = PropertiesService.getScriptProperties();
+  if (!gaps.length) { sp.deleteProperty(VALVUR.key); return; }
+  var sig = gaps.join("|");
+  var prev = {};
+  try { prev = JSON.parse(sp.getProperty(VALVUR.key) || "{}"); } catch (e) {}
+  if (prev.sig === sig && now.getTime() - (prev.t || 0) < 7 * 86400000) return;
+  var body = "Bilans 2026 – need arved on hiljaks jäänud (lahter tühi, tähtaeg möödas):\n\n• " +
+    gaps.join("\n• ") + "\n\n" +
+    "Tavaline põhjus: Arsenali skript beatbeatinc kontol on seisma jäänud (Google tahab uuesti luba).\n" +
+    "Parandus: ava beatbeatinc kontoga " + VALVUR.link + " , vali arsenalRunNow → Run → Allow.\n" +
+    "Kui arvet Gmailis pole, kirjuta summa ise või palu Claude'il täita.\n\n" +
+    "(See kiri tuleb uuesti kord nädalas, kuni lahtrid on täis.)";
+  GmailApp.sendEmail(VALVUR.to, "⚠ Bilans: Arsenal/Telia kuu puudu", body);
+  sp.setProperty(VALVUR.key, JSON.stringify({ sig: sig, t: now.getTime() }));
 }
 
 /* ===== KADRI rida -> Bilans 2026 (sama fail) ===== */
