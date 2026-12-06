@@ -26,7 +26,7 @@ var AR = {
   seenKey: "ARSENAL_SEEN",
   seenKeepDays: 800,
   tz: "Europe/Tallinn",
-  notifyEmail: "",      // tühi = saada kontole, kust skript jookseb
+  notifyEmail: "yksus.stuudio@gmail.com",   // Erik 6.12: hoiatused põhikontole, mitte beatbeatinc'i
   // Millal arve hiljemalt kohal peaks olema (Erik 2.11): kuu M arve.
   //   next: 0 = samal kuul, 1 = järgmisel kuul; day = kuupäev. Puuduvaks loetakse alates järgmisest päevast.
   //   Rent tuleb 1.–4. samal kuul, Telia 2.–3. järgmisel kuul, kommunaalid ~14. järgmisel kuul.
