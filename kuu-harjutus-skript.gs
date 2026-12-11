@@ -1960,8 +1960,8 @@ var ERIPAEVAD = {
       'Today hold a plank for as long as you can, without breaks. Write your time in the cell in seconds (e.g. 95) or as minutes and seconds (e.g. 1:35).\nToday any result counts the day as done, even if it is below your daily target. Today the time does not have to be in steps of 30.' },
   // Erik 11.12: „Video or it didn't happen“. Arvestus tavaline (silt VIDEO, vt koikLoeb_ ja mk_v5.py), Erik kustutab ilma videota tulemused.
   '2026-12-13': { silt: 'VIDEO',
-    markus: 'Video or it didn\'t happen! Täna saada grupi WhatsAppi 4–8-sekundiline video, kus teed kükke. Kirjuta oma tulemus tabelisse nagu alati. Kui videot pole, kustutab korraldaja selle päeva tulemuse ja päev ei lähe arvesse.\n\n' +
-      'Video or it didn\'t happen! Today send a 4–8 second video of yourself doing squats to the group WhatsApp. Write your result in the table as always. If there is no video, the organiser deletes that day\'s result and the day does not count.' }
+    markus: 'Video or it didn\'t happen! Täna saada grupi WhatsAppi 4–8-sekundiline video, kus teed kükke. Kirjuta oma tulemus tabelisse nagu alati. Kui videot pole, kustutab korraldaja selle päeva tulemuse ja päev ei lähe arvesse. 😉🦵📸\n\n' +
+      'Video or it didn\'t happen! Today send a 4–8 second video of yourself doing squats to the group WhatsApp. Write your result in the table as always. If there is no video, the organiser deletes that day\'s result and the day does not count. 😉🦵📸' }
 };
 // Erik 11.12: VIDEO päeval („Video or it didn't happen“) on arvestus tavaline (päeva eesmärk), teistel eripäevadel loeb iga tulemus.
 // Sama silt on mk_v5.py valemites (ERI jt), silti muutes muuda ka seal.
@@ -4901,7 +4901,7 @@ null
 "DCE1E8": "E6DED3"
 }
 };
-var EHITUS = '6e2463ba2fd4';
+var EHITUS = 'f15bb562e9a8';
 var KH_XLSX = [
   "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",
